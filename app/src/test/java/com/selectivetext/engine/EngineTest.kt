@@ -55,3 +55,45 @@ class EngineTest {
         assertEquals(s, Methods.urlDecode(Methods.urlEncode(s)))
     }
 }
+
+class PhraseTest {
+    private fun p(id: Long, t: String, m: MatchMode, on: Boolean = true) = Phrase(id, t, "", on, m)
+
+    @Test
+    fun exactCaseVsIgnoreCase() {
+        val text = "Hello hello HELLO"
+        assertEquals(1, PhraseMatcher.findMatches(text, listOf(p(1, "Hello", MatchMode.EXACT_CASE))).size)
+        assertEquals(3, PhraseMatcher.findMatches(text, listOf(p(1, "hello", MatchMode.IGNORE_CASE))).size)
+    }
+
+    @Test
+    fun wholeWordSkipsInsideWords() {
+        val m = PhraseMatcher.findMatches("cat concatenate cat.", listOf(p(1, "cat", MatchMode.WHOLE_WORD)))
+        assertEquals(listOf(0, 16), m.map { it.start })
+    }
+
+    @Test
+    fun disabledPhraseIsIgnored() {
+        assertTrue(PhraseMatcher.findMatches("abc", listOf(p(1, "abc", MatchMode.EXACT_CASE, on = false))).isEmpty())
+    }
+
+    @Test
+    fun overlapsResolvedLongestFirst() {
+        val m = PhraseMatcher.findMatches("new york city", listOf(p(1, "new york", MatchMode.IGNORE_CASE), p(2, "new", MatchMode.IGNORE_CASE)))
+        assertEquals(1, m.size)
+        assertEquals(8, m[0].end)
+    }
+
+    @Test
+    fun replaceRangesLeavesEverythingElse() {
+        val text = "aa bb aa www.x.com"
+        val ranges = PhraseMatcher.findMatches(text, listOf(p(1, "aa", MatchMode.EXACT_CASE))).map { it.start to it.end }
+        val r = RangeEditor.replaceRanges(text, ranges) { it.uppercase() } as RangeEditor.Result.Ok
+        assertEquals("AA bb AA www.x.com", r.text)
+    }
+
+    @Test
+    fun overlappingRangesRejected() {
+        assertTrue(RangeEditor.replaceRanges("abcdef", listOf(0 to 3, 2 to 5)) { it } is RangeEditor.Result.Error)
+    }
+}
